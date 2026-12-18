@@ -1,4 +1,4 @@
-add_executable(mytest test_lab2.c ../src/hello_freertos_helpers.c unity_config.c)
+add_executable(mytest test.c unity_config.c)
 
 target_link_libraries(mytest PRIVATE
   pico_stdlib
