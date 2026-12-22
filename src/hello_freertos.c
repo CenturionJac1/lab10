@@ -4,8 +4,6 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-#include <hello_freertos.h>
-#include <hello_freertos_helpers.h>
 #include <stdio.h>
 
 #include "FreeRTOS.h"
@@ -15,47 +13,81 @@
 #include "pico/multicore.h"
 #include "pico/cyw43_arch.h"
 
-int count = 0;
-bool on = false;
-const int delay = 500; //delay: how long should multi_blink wait in between calls?
-int frequency = 1; //frequency: how many times do I have to run multi_blink for the led to toggle?
+#include "hello_dormant_GPIO.c"
+#include "hello_sleep_alarms.c"
 
-#define MAIN_TASK_PRIORITY      ( tskIDLE_PRIORITY + 1UL )
-#define BLINK_TASK_PRIORITY     ( tskIDLE_PRIORITY + 2UL )
-#define MAIN_TASK_STACK_SIZE configMINIMAL_STACK_SIZE
-#define BLINK_TASK_STACK_SIZE configMINIMAL_STACK_SIZE
+#pragma GCC optimize ("O0")
 
-// Task that toggles the LED once every 500 ticks.
-void blink_task(__unused void *params) {
-    hard_assert(cyw43_arch_init() == PICO_OK);
+#define GPIO_PIN 15
+
+#define INTERRUPT_PIN  14
+
+void blink() {
+
+    bool LED_OUT = false;
+
+    while (1) {
+
+        LED_OUT = !LED_OUT;
+        gpio_put(GPIO_PIN, LED_OUT);
+        sleep_ms(3000);
+    }
+}
+
+
+void busy() {
+    while(1) {
+        uint32_t k;
+        for (int i = 0; i < 30) {
+            uint32_t j = 0;
+            j = ((~j >> i) + 1) * 27644437;
+            k = j;
+        }
+    }
+}
+
+void blink_thread(void *params)
+{
     while (true) {
-        multi_blink(&count, &on, frequency, delay);
+        gpio_put(GPIO_PIN, 1);                 // LED on
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        gpio_put(GPIO_PIN, 0);                 // LED off
+        vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
 
-// Creates a task that runs blink_task. While loop reads for user input and outputs
-// upper-case letter if input is lower-case, and vice-versa.
-void main_task(__unused void *params) {
-    xTaskCreate(blink_task, "BlinkThread",
-                BLINK_TASK_STACK_SIZE, NULL, BLINK_TASK_PRIORITY, NULL);
-    char c;
-    //c is all characters put into standard input
-    while(c = getchar()) {
-        putchar(swap_case(c));
+void gpio_irq_handler(uint gpio, uint32_t events)
+{
+    if (gpio == INTERRUPT_PIN) {
+        gpio_xor_mask(1u << GPIO_PIN);  // Toggle LED pin
     }
 }
 
-// Initializes stdio devices. Creates a task for main_task. Starts scheduler that
-// hands control of tasks to the kernel, which runs the tasks.
 int main( void )
 {
     stdio_init_all();
-    const char *rtos_name;
-    rtos_name = "FreeRTOS";
-    TaskHandle_t task;
-    xTaskCreate(main_task, "MainThread",
-                MAIN_TASK_STACK_SIZE, NULL, MAIN_TASK_PRIORITY, &task);
-    // Hands kernel control of tasks, which starts them.
-    vTaskStartScheduler();
+    
+    gpio_init(GPIO_PIN);
+    gpio_set_dir(GPIO_PIN, GPIO_OUT);
+    
+    gpio_init(INTERRUPT_PIN);
+    gpio_set_dir(INTERRUPT_PIN, GPIO_IN);
+    gpio_pull_down(INTERRUPT_PIN);
+
+    // xTaskCreate( blink_thread, "Blink",256,NULL,1,NULL);
+
+    // blink();
+    // vTaskStartScheduler();
+    // busy()
+
+    // gpio_set_irq_enabled_with_callback(INTERRUPT_PIN, GPIO_IRQ_EDGE_RISE, true, &gpio_irq_handler );
+    // while (true) {
+    //     __wfi();  // Wait for interrupt
+    // }
+
+    // main_sleep();
+    main_dormant();
+
     return 0;
 }

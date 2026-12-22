@@ -1,6 +1,8 @@
 # This is the main binary. List your C files here.
 add_executable(hello_freertos
     hello_freertos.c
+    hello_dormant_gpio.c
+    hello_sleep_alarm.c
     )
 
 pico_set_program_name(hello_freertos "test")
